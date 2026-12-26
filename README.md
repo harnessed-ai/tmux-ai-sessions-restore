@@ -167,6 +167,8 @@ bash ~/path/to/tmux-ai-sessions-restore/install.sh
 
 **TPM users** — inside tmux press **`prefix + I`** and you're done. TPM installs the plugin and registers the capture hooks for every supported CLI you have installed. (Codex: then trust the hook once in `codex` → `/hooks`.)
 
+**To update,** press `prefix + U` in tmux and enter `tmux-ai-sessions-restore`.
+
 **Non-TPM / run-shell users** — source your config, then register the hooks manually:
 
 ```sh
