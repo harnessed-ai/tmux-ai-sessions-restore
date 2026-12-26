@@ -49,8 +49,8 @@ echo '{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"bash 
 cp "$CODEX_HOME/hooks.json" "$WORK/codex.orig"
 PATH="$SHIM:$PATH" bash "$ROOT/scripts/install_hooks.sh" claude >/dev/null
 check "old capture entry removed" "$(count "$cfg" capture_session.sh)" "0"
-check "shared hook registered once per event (8 events)" "$(count "$cfg" agent-hook.sh)" "8"
-check "  ... at the shared fixed path" "$(count "$cfg" "$SH")" "8"
+check "shared hook registered once per event (9 events)" "$(count "$cfg" agent-hook.sh)" "9"
+check "  ... at the shared fixed path" "$(count "$cfg" "$SH")" "9"
 check "your own hook kept" "$(count "$cfg" my-own-hook)" "1"
 cmp -s "$CODEX_HOME/hooks.json" "$WORK/codex.orig"; check "Codex keeps its capture hook" "$?" "0"
 echo "OpenCode moves from our capture plugin to the shared hook's plugin:"
@@ -101,7 +101,7 @@ check "  ... while Codex in the pane itself (--no-daemon) still is" "$(T display
 echo "uninstall:"
 T set -g @agent-hook-provider-sibling x            # another plugin still using the hook
 TMUX="$TMUXSOCK,0,0" PATH="$SHIM:$PATH" bash "$ROOT/scripts/uninstall_hooks.sh" claude opencode >/dev/null
-check "another plugin still uses it: hook left in place" "$(count "$cfg" agent-hook.sh)" "8"
+check "another plugin still uses it: hook left in place" "$(count "$cfg" agent-hook.sh)" "9"
 [ -f "$OCD/harnessed-ai-agent-hook.js" ]; check "  ... OpenCode plugin left in place" "$?" "0"
 T set -gu @agent-hook-provider-sibling
 TMUX="$TMUXSOCK,0,0" PATH="$SHIM:$PATH" bash "$ROOT/scripts/uninstall_hooks.sh" claude opencode >/dev/null

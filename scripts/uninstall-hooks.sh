@@ -25,6 +25,23 @@ if [ -n "$others" ]; then
 	exit 0
 fi
 
+TS="$(date +%Y%m%d-%H%M%S)"
+# replace_file <new-content-file> <file>: put the new content in place, keeping the file's
+# mode, and writing through a symlink (dotfiles managers) instead of replacing the link.
+replace_file() {
+	local new="$1" dest="$2" link tmp
+	while [ -L "$dest" ]; do
+		link="$(readlink "$dest")"
+		case "$link" in /*) dest="$link" ;; *) dest="$(dirname "$dest")/$link" ;; esac
+	done
+	if [ -f "$dest" ]; then
+		tmp="$(mktemp "$dest.XXXXXX")" && cp -p "$dest" "$tmp" && cat "$new" > "$tmp" && mv "$tmp" "$dest" || return 1
+		rm -f "$new"
+	else
+		mv "$new" "$dest"
+	fi
+}
+
 # Claude-style layout (Claude Code, Codex): strip our command, drop emptied groups/events.
 remove_groups() {
 	[ -f "$1" ] || return 0
@@ -37,7 +54,7 @@ remove_groups() {
 				          | map(select((.hooks | length) > 0)) ))
 			| .hooks |= with_entries(select((.value | length) > 0))
 		else . end
-	' "$1" > "$tmp" && mv "$tmp" "$1"
+	' "$1" > "$tmp" && cp "$1" "$1.agent-hook-bak-$TS" && replace_file "$tmp" "$1"
 	echo "✓ Removed $2 hooks from $1"
 }
 
@@ -55,7 +72,7 @@ uninstall_kiro() {
 				.hooks |= with_entries(.value |= map(select((.command // "") | contains($m) | not)))
 				| .hooks |= with_entries(select((.value | length) > 0))
 			else . end
-		' "$f" > "$tmp" && mv "$tmp" "$f"
+		' "$f" > "$tmp" && cp "$f" "$f.agent-hook-bak-$TS" && replace_file "$tmp" "$f"
 		echo "✓ Removed Kiro hooks from $f"
 	done
 }

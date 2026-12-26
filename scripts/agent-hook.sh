@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# agent-hook-version: 7
+# agent-hook-version: 8
 # agent-hook.sh <tool> [event]
 # agent-hook.sh --seen <pane>
 #
@@ -361,7 +361,9 @@ case "$event" in
 		if [ -n "$name" ]; then set_opt @agent_name "$name"; fi
 		;;
 	stopfailure)
+		foreign && exit 0
 		set_state error
+		unset_opt @agent_activity
 		;;
 	sessiontitle)
 		# OpenCode renamed the session; the name is applied below.

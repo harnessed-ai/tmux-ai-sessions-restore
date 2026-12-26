@@ -39,6 +39,22 @@ hook_version() {
 	printf '%s' "${v:-1}"
 }
 
+# replace_file <new-content-file> <file>: put the new content in place, keeping the file's
+# mode, and writing through a symlink (dotfiles managers) instead of replacing the link.
+replace_file() {
+	local new="$1" dest="$2" link tmp
+	while [ -L "$dest" ]; do
+		link="$(readlink "$dest")"
+		case "$link" in /*) dest="$link" ;; *) dest="$(dirname "$dest")/$link" ;; esac
+	done
+	if [ -f "$dest" ]; then
+		tmp="$(mktemp "$dest.XXXXXX")" && cp -p "$dest" "$tmp" && cat "$new" > "$tmp" && mv "$tmp" "$dest" || return 1
+		rm -f "$new"
+	else
+		mv "$new" "$dest"
+	fi
+}
+
 # write_if_changed <file> <new-content-file>: replace <file>, with a backup, if different.
 write_if_changed() {
 	if [ -f "$1" ] && cmp -s "$1" "$2"; then
@@ -46,7 +62,7 @@ write_if_changed() {
 		return 1
 	fi
 	[ -f "$1" ] && cp "$1" "$1.agent-hook-bak-$TS"
-	mv "$2" "$1"
+	replace_file "$2" "$1"
 }
 
 # The shared copy: installed, or upgraded when ours is newer (never downgraded).
@@ -93,7 +109,8 @@ register_groups() {
 	write_if_changed "$file" "$tmp"
 }
 
-CLAUDE_EVENTS=(SessionStart UserPromptSubmit PreToolUse PostToolUse PermissionRequest Notification Stop SessionEnd)
+# StopFailure fires instead of Stop when a turn ends in an API error.
+CLAUDE_EVENTS=(SessionStart UserPromptSubmit PreToolUse PostToolUse PermissionRequest Notification Stop StopFailure SessionEnd)
 
 install_claude() {
 	if ! command -v claude >/dev/null 2>&1; then
@@ -110,6 +127,7 @@ install_claude() {
 
 # Codex: same event names and layout as Claude. It skips a new or changed hook until you
 # approve it in /hooks; the fixed hook path means that happens once, not on every update.
+# It has no event for a failed turn.
 CODEX_EVENTS=(SessionStart UserPromptSubmit PreToolUse PermissionRequest PostToolUse Stop SessionEnd)
 
 install_codex() {
