@@ -43,6 +43,7 @@ assert() { # assert <label> <condition-result 0/1>
 }
 count() { printf '%s\n' "$2" | grep -o "$1" | wc -l | tr -d ' '; }
 HOOK="bash '$ROOT/scripts/rewrite_save.sh'"
+FAST=". '$ROOT/scripts/fast_restore.sh'"
 
 # 1. clean install, loaded twice
 fresh_server; load; load
@@ -68,6 +69,15 @@ layout="$(T show -gv @resurrect-hook-post-save-layout 2>/dev/null)"
 all="$(T show -gv @resurrect-hook-post-save-all 2>/dev/null)"
 [ "$all" = "echo before ; echo after" ]; assert "migrated out of post-save-all, user hooks kept (got: $all)" $?
 [ "$layout" = "echo mine ; $HOOK" ]; assert "appended to the user's post-save-layout once (got: $layout)" $?
+
+# 2b. the restore hook: wired once, a stale path updated, the user's own hook kept
+fresh_server; load; load
+[ "$(T show -gv @resurrect-hook-pre-restore-all)" = "$FAST" ]; assert "pre-restore-all hook wired once" $?
+fresh_server
+T set -g @resurrect-hook-pre-restore-all "echo mine ; . '/old/plugins/tmux-ai-sessions-restore/scripts/fast_restore.sh' ; echo after"
+load; load
+pre="$(T show -gv @resurrect-hook-pre-restore-all)"
+[ "$pre" = "echo mine ; $FAST ; echo after" ]; assert "stale path updated, user hooks kept (got: $pre)" $?
 
 # 3. only our old hook in post-save-all: the option is unset, not left empty
 fresh_server

@@ -17,27 +17,29 @@
 CURRENT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/helpers.sh
 . "$CURRENT_DIR/scripts/helpers.sh"
-HOOK_CMD="bash '$CURRENT_DIR/scripts/rewrite_save.sh'"
+SAVE_CMD="bash '$CURRENT_DIR/scripts/rewrite_save.sh'"
+FAST_CMD=". '$CURRENT_DIR/scripts/fast_restore.sh'"   # sourced: see the script's header
 
-# wire_hook <option>: make <option> run our rewriter exactly once, at this path, without
-# clobbering anything else the user put there.
+# wire_hook <option> <command>: make <option> run our <command> exactly once, at this path,
+# without clobbering anything else the user put there. (<command>: "<run> '<path>/<script>'")
 wire_hook() {
-	local existing
+	local existing run script
+	run="${2%% *}"; script="${2##*/}"; script="${script%\'}"
 	existing="$(tmux show-option -gqv "$1" 2>/dev/null)"
 	case "$existing" in
-		*"$HOOK_CMD"*)
+		*"$2"*)
 			: # already wired to this exact path
 			;;
-		*rewrite_save.sh*)
-			# Wired to a *different* rewrite_save.sh path — e.g. the plugin moved between
-			# ~/.tmux/plugins and ~/.config/tmux/plugins. Point that stale segment here.
-			tmux set-option -g "$1" "$(printf '%s' "$existing" | sed -E "s#bash '[^']*rewrite_save\.sh'#${HOOK_CMD}#g")"
+		*"/$script'"*)
+			# Wired to a *different* path — e.g. the plugin moved between ~/.tmux/plugins and
+			# ~/.config/tmux/plugins. Point that stale segment here.
+			tmux set-option -g "$1" "$(printf '%s' "$existing" | sed -E "s#${run/./\\.} '[^']*/${script/./\\.}'#${2}#g")"
 			;;
 		'')
-			tmux set-option -g "$1" "$HOOK_CMD"
+			tmux set-option -g "$1" "$2"
 			;;
 		*)
-			tmux set-option -g "$1" "$existing ; $HOOK_CMD"
+			tmux set-option -g "$1" "$existing ; $2"
 			;;
 	esac
 }
@@ -63,11 +65,14 @@ unwire_hook() {
 save_script="$(tmux show-option -gqv '@resurrect-save-script-path' 2>/dev/null)"
 if [ -f "$save_script" ] && ! grep -q 'post-save-layout' "$save_script" 2>/dev/null; then
 	unwire_hook '@resurrect-hook-post-save-layout'
-	wire_hook '@resurrect-hook-post-save-all'
+	wire_hook '@resurrect-hook-post-save-all' "$SAVE_CMD"
 else
 	unwire_hook '@resurrect-hook-post-save-all'   # migrate installs wired by older versions
-	wire_hook '@resurrect-hook-post-save-layout'
+	wire_hook '@resurrect-hook-post-save-layout' "$SAVE_CMD"
 fi
+
+# Start all AI panes at once on restore (the script itself honours @ai-restore-fast 'off').
+wire_hook '@resurrect-hook-pre-restore-all' "$FAST_CMD"
 
 # resurrect only re-runs a pane's saved command if it matches @resurrect-processes, so add
 # a relaxed (~) match for each enabled tool's binary — without clobbering the user's list.

@@ -25,6 +25,7 @@
 #
 #   AIR_PLUGIN_ROOT=<dir>   test another checkout of the plugin (e.g. a baseline)
 #   AIR_RESURRECT_DIR=<dir> tmux-resurrect checkout (default: the usual TPM locations)
+#   AIR_FAST=off            restore one pane at a time (@ai-restore-fast off)
 #   AIR_KEEP=1              keep the scratch dir (save files, fake-CLI log) for inspection
 
 set -u
@@ -94,6 +95,7 @@ set -g default-shell '$SHELL_BIN'
 set -g history-limit 2000
 set -g @resurrect-dir '$RDIR'
 set -g @ai-restore-auto-install 'off'
+set -g @ai-restore-fast '${AIR_FAST:-on}'
 run-shell '$RESURRECT/resurrect.tmux'
 run-shell '$PLUGIN/ai_sessions_restore.tmux'
 EOF
