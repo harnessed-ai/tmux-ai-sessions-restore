@@ -26,6 +26,23 @@ reboot ─▶ resurrect/continuum restore panes + cwd ─▶ this plugin relaunc
           AI pane as `--resume <id>` ─▶ you're back in the same conversation
 ```
 
+### Start restored sessions with your own flags
+
+By default a restored pane runs plain `claude --resume <id>`. Claude Code brings back the
+permission mode the session was in, **except bypass**, which comes back in your default mode.
+To have every restored Claude session skip permission prompts, add this to your `tmux.conf`:
+
+```tmux
+set -g @ai-restore-claude-command 'claude --dangerously-skip-permissions'
+```
+
+Reload tmux, then save once (`prefix + Ctrl-s`): the command is written when tmux saves, so
+older saves still have the old one.
+
+- It applies to **every** restored Claude pane, whatever mode it was in before.
+- Claude then runs commands without asking. Your organisation can block this mode.
+- Any other flags work too, and each CLI has [its own option](#configuration).
+
 ## How it works
 
 ```mermaid
@@ -80,7 +97,13 @@ flowchart TD
 
    post-save-layout runs *before* resurrect points `last` at the new file, so killing the
    server mid-save can never leave `last` on a file that hasn't been rewritten.
-3. **Restore** — resurrect replays that command unchanged, in that directory.
+3. **Restore** — that command is typed unchanged into the restored pane, in that directory.
+   resurrect would do this one pane at a time, starting about 30 processes per pane first, so
+   the plugin types all the AI commands at once (`scripts/fast_restore.sh`, loaded through
+   `@resurrect-hook-pre-restore-all`). resurrect still restores everything else, its files are
+   not modified, and `@resurrect-processes` still decides what may run. In our benchmark
+   (28 AI panes, `bash tests/bench_restore.sh`) the last session started after 1.0s instead of
+   3.4s, and after 16s instead of 83s with a 60 ms delay added to each process start.
 
 resurrect only re-runs a pane's saved command if it matches `@resurrect-processes`, so the
 plugin also appends a relaxed match (`~claude`, `~kiro-cli`, `~opencode`, `~codex`,
@@ -257,6 +280,7 @@ bash "$DIR/scripts/uninstall_hooks.sh"   # remove them anytime
 | `@ai-restore-codex-command` | `codex` | Launch command for Codex (`<command> resume <id>`). |
 | `@ai-restore-gemini-command` | `gemini` | Launch command for Gemini (`<command> --resume <id>`). |
 | `@ai-restore-cold-fallback` | `off` | `on` appends `\|\| <cold launch>`, so an expired/invalid id starts a new, empty session instead of erroring. Off by default: a failed resume leaves Claude's error at a shell prompt rather than an empty session you might mistake for the real one. |
+| `@ai-restore-fast` | `on` | Start all AI panes at once on restore. `off` leaves them to resurrect, one after the other: slower, but with less load at once. |
 | `@ai-restore-auto-install` | `on` | Auto-register capture hooks on plugin load. |
 
 Example:
@@ -368,6 +392,12 @@ Verify with: `tmux run-shell 'command -v tmux'` — it must print a path, not no
 works — but if you see panes that should be assistants restore cold, confirm the assistant
 is a descendant of the tmux pane's process (`#{pane_pid}`), not a detached terminal.
 
+**Restored sessions stop at "Trust this folder?".** That is Claude Code's own question, and
+`--dangerously-skip-permissions` doesn't skip it. It normally asks once per folder or git repo
+and remembers your answer. The exception is your home folder: there it asks on every launch and
+no setting changes that, so start those sessions in a project folder instead. This plugin never
+answers it for you.
+
 **A restore brings back an old layout / old conversations everywhere.** Check that
 continuum is actually saving: `scripts/diagnose.sh` warns if it isn't. continuum only turns
 auto-save on when it sees no *other* tmux server while this one starts — several terminal
@@ -398,6 +428,8 @@ bash tests/rewrite_test.sh     # save-file rewrite + resurrect bug repairs
 bash tests/entrypoint_test.sh  # hook wiring and migration (private tmux server)
 bash tests/roundtrip_test.sh   # rewrite_save.sh on real panes (private tmux server)
 bash tests/agent_hook_test.sh  # Claude/Kiro on the shared hook: install, resume, uninstall
+bash tests/fast_restore_test.sh  # starting all AI panes at once, and what must stay resurrect's
+bash tests/bench_restore.sh    # how long a restore takes (AIR_BENCH_FAST=off to compare)
 bash tests/adversarial_restore_test.sh   # full save → kill-server → restore, twice
 ```
 
@@ -416,4 +448,4 @@ DIR="$HOME/.tmux/plugins/tmux-ai-sessions-restore"
 bash "$DIR/scripts/uninstall_hooks.sh"
 ```
 
-Then remove the `@plugin` line and restart tmux to drop the resurrect save hook.
+Then remove the `@plugin` line and restart tmux to drop the resurrect save and restore hooks.

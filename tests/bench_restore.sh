@@ -6,7 +6,7 @@
 # (like a terminal at login). `claude` is a stub that only logs when it was started, so this
 # measures the restore itself, not Claude Code.
 #
-#   bash tests/bench_restore.sh [runs]     default 3 runs, at each speed
+#   bash tests/bench_restore.sh [runs]     default 3 runs (1 with a delay: slow, and barely varies)
 #   AIR_PLUGIN_ROOT=<dir>   benchmark another checkout of the plugin
 #   AIR_BENCH_FAST=off      set @ai-restore-fast off
 #   AIR_BENCH_DELAYS="0 60" extra ms added to every tmux/sed/grep/cut/awk start (60 imitates a
@@ -125,8 +125,8 @@ one_run() { # <delay ms> -> "first last total started"
 echo "plugin: $PLUGIN ($(git -C "$PLUGIN" rev-parse --short HEAD 2>/dev/null)), @ai-restore-fast ${AIR_BENCH_FAST:-on}, $AI_PANES AI panes"
 for delay in ${AIR_BENCH_DELAYS:-0 60}; do
 	echo "+${delay}ms per process start   first AI pane  last AI pane  restore done  panes/launches"
-	r=1
-	while [ $r -le "$RUNS" ]; do
+	r=1; runs="$RUNS"; [ "$delay" = 0 ] || runs=1
+	while [ $r -le "$runs" ]; do
 		one_run "$delay" | awk -v r=$r '{printf "  run %-22d %11ss %12ss %12ss  %s\n", r, $1, $2, $3, $4}'
 		r=$((r+1))
 	done
